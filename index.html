@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="ht">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>7X studio — Autonomous Agent</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0c0e;
+      --surface: #141619;
+      --surface-glass: rgba(20, 22, 25, 0.88);
+      --border: #2a2e36;
+      --text: #f3f5f8;
+      --muted: #9aa2b1;
+      --cyan: #5cc8ff;
+      --purple: #9b7bff;
+      --amber: #f5a623;
+      --green: #22c55e;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-pill: 999px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+    }
+
+    .app {
+      position: relative;
+      height: 100dvh;
+      max-width: 520px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      background:
+        radial-gradient(circle at 46% 48%, rgba(92, 200, 255, 0.05), transparent 52%),
+        linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        var(--bg);
+      background-size: 100% 100%, 40px 40px, 40px 40px, 100% 100%;
+      border-left: 1px solid rgba(255, 255, 255, 0.04);
+      border-right: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    /* Top Bar */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: calc(env(safe-area-inset-top) + 10px) 16px 8px;
+      z-index: 20;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 27px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 2px;
+      font-size: 10.5px;
+      letter-spacing: 0.07em;
+      color: var(--muted);
+    }
+
+    .dot-live {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+
+    .top-actions { display: flex; gap: 8px; }
+
+    .icon-btn {
+      position: relative;
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+
+    .icon-btn .badge-dot {
+      position: absolute;
+      top: -3px;
+      right: -3px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+
+    /* Telemetry HUD */
+    .hud-bar {
+      margin: 2px 14px 0;
+      padding: 10px 12px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--surface-glass);
+      backdrop-filter: blur(14px);
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 12px;
+      align-items: center;
+      z-index: 15;
+    }
+
+    .hud-metrics {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-right: 10px;
+      border-right: 1px solid var(--border);
+    }
+
+    .metric-label { font-size: 10px; color: var(--muted); white-space: nowrap; }
+    .metric-val {
+      font-size: 15px;
+      font-weight: 600;
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .ring {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2.2px solid rgba(255, 255, 255, 0.25);
+      border-top-color: #f3f5f8;
+      border-right-color: #f3f5f8;
+      animation: spin 6s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #waveCanvas { width: 100%; height: 38px; display: block; }
+
+    /* Graph Canvas */
+    .graph-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 280px;
+      overflow: hidden;
+    }
+
+    #graphCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    /* Right Edge Drawer Tab */
+    .drawer-edge-tab {
+      position: fixed;
+      right: max(0px, calc(50% - 260px));
+      top: 50%;
+      transform: translateY(-50%) rotate(180deg);
+      writing-mode: vertical-rl;
+      z-index: 30;
+      padding: 10px 5px;
+      border-radius: 0 10px 10px 0;
+      border: 1px solid var(--border);
+      border-left: none;
+      background: rgba(18, 20, 24, 0.9);
+      backdrop-filter: blur(12px);
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+    }
+
+    .drawer-edge-tab strong { color: var(--text); font-weight: 600; }
+
+    /* Bottom Stack */
+    .bottom-stack {
+      padding: 0 14px calc(env(safe-area-inset-bottom) + 8px);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 20;
+    }
+
+    .orch-card {
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--surface-glass);
+      backdrop-filter: blur(16px);
+      padding: 12px 13px;
+    }
+
+    .orch-card.collapsed .orch-body,
+    .orch-card.collapsed .orch-actions { display: none; }
+
+    .orch-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    .orch-title { font-weight: 600; font-size: 14px; }
+    .orch-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .orch-body {
+      margin: 8px 0 10px;
+      font-size: 12.5px;
+      line-height: 1.42;
+      color: #d6dbe3;
+    }
+
+    .orch-actions {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .orch-actions::-webkit-scrollbar { display: none; }
+
+    .chip-btn {
+      padding: 6px 9px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .chat-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 9px 7px 12px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .chat-box input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 13.5px;
+      outline: none;
+    }
+
+    .send-btn {
+      width: 32px;
+      height: 32px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      border: none;
+      background: #e5e7eb;
+      color: #0b0c0e;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .footer-meta {
+      display: flex;
+      justify-content: center;
+      gap: 9px;
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+
+    /* Drawer Panel */
+    .drawer {
+      position: fixed;
+      inset: 0 0 0 auto;
+      width: min(92vw, 420px);
+      background: #101215;
+      border-left: 1px solid var(--border);
+      z-index: 60;
+      transform: translateX(100%);
+      transition: transform 0.25s ease;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .drawer.open { transform: translateX(0); }
+
+    .drawer-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tabs button {
+      padding: 11px 6px;
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+
+    .tabs button.active {
+      color: var(--text);
+      border-bottom-color: var(--cyan);
+    }
+
+    .drawer-content {
+      flex: 1;
+      overflow: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card-item {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      font-size: 12px;
+    }
+
+    pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 11px;
+      color: #cbd5e1;
+      background: #0b0c0e;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    iframe.preview-frame {
+      width: 100%;
+      height: 360px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #0b0c0e;
+    }
+
+    .row-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <h1>7X studio</h1>
+        <div class="status-row">
+          <span class="dot-live"></span>
+          <span>AUTONOMOUS v2.4 (LIVE)</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="openDrawerBtn" title="Drawer">
+          <span class="badge-dot"></span>
+          ☰
+        </button>
+        <button class="icon-btn" id="githubScoutBtn" title="GitHub Scout">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="18" cy="5" r="2.5"></circle>
+            <circle cx="6" cy="12" r="2.5"></circle>
+            <circle cx="18" cy="19" r="2.5"></circle>
+            <path d="M8.5 13.5l7 4M15.5 6.5l-7 4"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="hud-bar">
+      <div class="hud-metrics">
+        <div>
+          <div class="metric-label">Connection Ratio:</div>
+          <div class="metric-val"><span id="connRatio">94.2%</span><span class="ring"></span></div>
+        </div>
+        <div>
+          <div class="metric-label">Energy Reading:</div>
+          <div class="metric-val" id="energyVal">245 GHz</div>
+        </div>
+      </div>
+      <canvas id="waveCanvas"></canvas>
+    </section>
+
+    <main class="graph-wrap">
+      <canvas id="graphCanvas"></canvas>
+    </main>
+
+    <button class="drawer-edge-tab" id="edgeDrawerBtn">
+      <strong>DRAWER</strong> &nbsp; Media • Code • Preview • Skills
+    </button>
+
+    <div class="bottom-stack">
+      <section class="orch-card" id="orchCard">
+        <div class="orch-head" id="toggleOrch">
+          <div>
+            <div class="orch-title">✦ 7X Orchestrator</div>
+            <div class="orch-sub" id="orchStatus">Status: Evolving Codebase (100% Autonomous)</div>
+          </div>
+          <span style="color:var(--muted);font-size:12px;">▾</span>
+        </div>
+        <p class="orch-body" id="orchBody">
+          Updated Agent_Media: Rendered canvas video sequence 'intro_sci_fi.mp4' &amp; UI assets. Added 2 GitHub skills for marketing automation.
+        </p>
+        <div class="orch-actions">
+          <button class="chip-btn" id="quickVideoBtn">▶ Preview Video</button>
+          <button class="chip-btn" id="quickCodeBtn">⊞ View Code (<span id="fileCount">3</span> files)</button>
+          <button class="chip-btn" id="quickSkillsBtn">✓ Skills (<span id="skillCount">14</span>)</button>
+        </div>
+      </section>
+
+      <form class="chat-box" id="chatForm">
+        <input type="file" id="zipInput" accept=".zip,.md,.txt" hidden />
+        <button type="button" class="chip-btn" id="zipBtn" style="border:none;padding:4px 6px;">📎 ZIP</button>
+        <input type="text" id="cmdInput" placeholder="Command 7X studio / Add mission..." autocomplete="off" />
+        <button type="submit" class="send-btn">↑</button>
+      </form>
+
+      <div class="footer-meta">
+        <span><span style="color:var(--green)">●</span> Self-evolving</span>
+        <span>•</span>
+        <span>24/7 Active</span>
+        <span>•</span>
+        <span>GitHub Sync</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Drawer -->
+  <aside class="drawer" id="drawer">
+    <div class="drawer-top">
+      <strong>7X Vault Drawer</strong>
+      <button class="chip-btn" id="closeDrawerBtn">✕</button>
+    </div>
+    <div class="tabs">
+      <button class="active" data-tab="media">Media</button>
+      <button data-tab="code">Code</button>
+      <button data-tab="preview">Preview</button>
+      <button data-tab="skills">Skills</button>
+    </div>
+    <div class="drawer-content" id="drawerContent"></div>
+  </aside>
+
+  <script>
+    // --- IndexedDB Persistence ---
+    const DB_NAME = "studio_7x_db";
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains("state")) db.createObjectStore("state");
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async function saveState(key, val) {
+      const db = await openDB();
+      const tx = db.transaction("state", "readwrite");
+      tx.objectStore("state").put(val, key);
+    }
+    async function loadState(key, fallback) {
+      try {
+        const db = await openDB();
+        return await new Promise((resolve) => {
+          const req = db.transaction("state", "readonly").objectStore("state").get(key);
+          req.onsuccess = () => resolve(req.result ?? fallback);
+          req.onerror = () => resolve(fallback);
+        });
+      } catch { return fallback; }
+    }
+
+    // --- State ---
+    const state = {
+      energy: 245,
+      activeTab: "media",
+      media: [],
+      skills: [
+        { name: "self_mod_v3.md", agent: "Agent_Code", source: "builtin", enabled: true },
+        { name: "canvas_render.js", agent: "Agent_Media", source: "builtin", enabled: true },
+        { name: "video_gen_loop.js", agent: "Agent_Media", source: "builtin", enabled: true },
+        { name: "claude_skills_pack.md", agent: "Agent_Scout", source: "zip", enabled: true },
+        { name: "dev-ops-v2", agent: "Agent_Scout", source: "github", enabled: true },
+        { name: "growth-hooks-v1", agent: "Agent_Marketing", source: "github", enabled: true },
+        { name: "ui-glass-tokens.md", agent: "Agent_Design", source: "builtin", enabled: true },
+        { name: "api-audit.md", agent: "Agent_Code", source: "evo", enabled: true },
+        { name: "ab-copy-matrix.md", agent: "Agent_Marketing", source: "evo", enabled: true },
+        { name: "sandbox-runner.js", agent: "Agent_Code", source: "builtin", enabled: true },
+        { name: "mesh-shader.js", agent: "Agent_Design", source: "builtin", enabled: true },
+        { name: "zip-uncompressor.js", agent: "Agent_Scout", source: "builtin", enabled: true },
+        { name: "rollback-guard.md", agent: "Agent_Code", source: "evo", enabled: true },
+        { name: "telemetry-sync.js", agent: "Agent_Scout", source: "evo", enabled: true }
+      ],
+      files: {
+        "preview.html": `<!doctype html><html><body style="margin:0;background:#0b0c0e;color:#f3f5f8;display:grid;place-items:center;height:100vh;font-family:Inter,sans-serif;"><div style="text-align:center"><div style="font-size:28px;font-weight:700">7X studio</div><div style="color:#5cc8ff;margin-top:6px">Autonomous Sandbox Ready</div></div></body></html>`,
+        "canvas_render.js": `export function renderCore(ctx, t) {\n  // Volumetric dark mesh core\n}`,
+        "evo_patch.js": `export function evolve(goal) {\n  return { goal, status: "staged", timestamp: new Date().toISOString() };\n}`
+      }
+    };
+
+    // --- Wave HUD ---
+    const waveCanvas = document.getElementById("waveCanvas");
+    const wCtx = waveCanvas.getContext("2d");
+    let phase = 0;
+
+    function drawWave() {
+      const rect = waveCanvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      waveCanvas.width = rect.width * devicePixelRatio;
+      waveCanvas.height = rect.height * devicePixelRatio;
+      wCtx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+      wCtx.clearRect(0, 0, rect.width, rect.height);
+
+      wCtx.beginPath();
+      for (let x = 0; x <= rect.width; x += 2) {
+        const env = Math.sin((x / rect.width) * Math.PI);
+        const y =
+          rect.height * 0.52 +
+          (Math.sin(x * 0.08 + phase) * 6 + Math.cos(x * 0.14 - phase * 1.1) * 3.5) * (0.25 + 0.75 * env);
+        x === 0 ? wCtx.moveTo(x, y) : wCtx.lineTo(x, y);
+      }
+      wCtx.strokeStyle = "rgba(215, 224, 236, 0.78)";
+      wCtx.lineWidth = 1.6;
+      wCtx.stroke();
+      phase += 0.05;
+    }
+
+    // --- Sculpted Dark Tactile Core + Exact Layout Graph ---
+    const gCanvas = document.getElementById("graphCanvas");
+    const gCtx = gCanvas.getContext("2d");
+    let activeNode = null;
+    let t = 0;
+
+    // Dense Fibonacci sphere points for the dark sculpted metallic core
+    const SPHERE_COUNT = 1650;
+    const spherePts = [];
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < SPHERE_COUNT; i++) {
+      const y = 1 - (i / (SPHERE_COUNT - 1)) * 2;
+      const r = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = goldenAngle * i;
+      spherePts.push({ x: Math.cos(theta) * r, y, z: Math.sin(theta) * r });
+    }
+
+    function drawGraph() {
+      const rect = gCanvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      gCanvas.width = rect.width * devicePixelRatio;
+      gCanvas.height = rect.height * devicePixelRatio;
+      gCtx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+
+      const w = rect.width;
+      const h = rect.height;
+      const cx = w * 0.45;
+      const cy = h * 0.50;
+      const coreR = Math.min(w * 0.19, h * 0.21, 74);
+
+      gCtx.clearRect(0, 0, w, h);
+
+      // Fixed percentage-based layout matching the 2nd reference photo (no overlaps, no clipping)
+      const agents = [
+        { id: "Agent_Code",      x: w * 0.26, y: h * 0.23, lx: w * 0.26, ly: h * 0.13, align: "center", l1: "Agent_Code",      l2: "(Dev)",         color: "#5cc8ff" },
+        { id: "Agent_Design",    x: w * 0.62, y: h * 0.22, lx: w * 0.72, ly: h * 0.15, align: "center", l1: "Agent_Design",    l2: "(UI)",          color: "#9b7bff" },
+        { id: "Agent_Media",     x: w * 0.14, y: h * 0.50, lx: w * 0.14, ly: h * 0.39, align: "center", l1: "Agent_Media",     l2: "(Photo/Video)", color: "#a855f7" },
+        { id: "Agent_Scout",     x: w * 0.29, y: h * 0.74, lx: w * 0.18, ly: h * 0.70, align: "center", l1: "Agent_Scout",     l2: "(GitHub)",      color: "#8b9bb4" },
+        { id: "Agent_Marketing", x: w * 0.68, y: h * 0.72, lx: w * 0.68, ly: h * 0.81, align: "center", l1: "Agent_Marketing", l2: "(Growth)",      color: "#f5a623" }
+      ];
+
+      const satellites = [
+        { x: w * 0.48, y: h * 0.13, tx: w * 0.48, ty: h * 0.08, align: "center", label: "ZIP: Claude_Skills" },
+        { x: w * 0.71, y: h * 0.35, tx: w * 0.74, ty: h * 0.35, align: "left",   label: "self_mod_v3" },
+        { x: w * 0.80, y: h * 0.48, tx: w * 0.82, ty: h * 0.45, align: "right",  label: "canvas_render.js" },
+        { x: w * 0.74, y: h * 0.60, tx: w * 0.88, ty: h * 0.63, align: "right",  label: "video_gen_loop" },
+        { x: w * 0.33, y: h * 0.85, tx: w * 0.36, ty: h * 0.87, align: "left",   label: "fetching skill: dev-ops-v2" }
+      ];
+
+      // 1) Satellite threads
+      satellites.forEach((s) => {
+        const ang = Math.atan2(s.y - cy, s.x - cx);
+        const sx0 = cx + Math.cos(ang) * (coreR * 0.85);
+        const sy0 = cy + Math.sin(ang) * (coreR * 0.85);
+        gCtx.beginPath();
+        gCtx.moveTo(sx0, sy0);
+        gCtx.quadraticCurveTo((sx0 + s.x) * 0.5, sy0, s.x, s.y);
+        gCtx.strokeStyle = "rgba(170, 182, 200, 0.36)";
+        gCtx.lineWidth = 1.1;
+        gCtx.stroke();
+
+        gCtx.beginPath();
+        gCtx.arc(s.x, s.y, 3.6, 0, Math.PI * 2);
+        gCtx.fillStyle = "#c8d0dc";
+        gCtx.fill();
+
+        gCtx.fillStyle = "rgba(215, 222, 232, 0.88)";
+        gCtx.font = "500 10.5px Inter, sans-serif";
+        gCtx.textAlign = s.align;
+        gCtx.fillText(s.label, s.tx, s.ty);
+      });
+
+      // 2) Sub-Agent glowing conduit lines & nodes
+      agents.forEach((a) => {
+        const ang = Math.atan2(a.y - cy, a.x - cx);
+        const x0 = cx + Math.cos(ang) * (coreR * 0.88);
+        const y0 = cy + Math.sin(ang) * (coreR * 0.88);
+        const isActive = activeNode === a.id;
+
+        gCtx.save();
+        gCtx.shadowColor = a.color;
+        gCtx.shadowBlur = isActive ? 16 : 9;
+        gCtx.beginPath();
+        gCtx.moveTo(x0, y0);
+        gCtx.lineTo(a.x, a.y);
+        gCtx.strokeStyle = a.color;
+        gCtx.globalAlpha = isActive ? 1 : 0.85;
+        gCtx.lineWidth = isActive ? 2.4 : 1.5;
+        gCtx.stroke();
+
+        // Outer halo ring
+        gCtx.beginPath();
+        gCtx.arc(a.x, a.y, 13, 0, Math.PI * 2);
+        gCtx.fillStyle = "rgba(14, 16, 20, 0.9)";
+        gCtx.fill();
+        gCtx.lineWidth = 1.8;
+        gCtx.strokeStyle = a.color;
+        gCtx.stroke();
+
+        // Inner dot
+        gCtx.beginPath();
+        gCtx.arc(a.x, a.y, 4.6, 0, Math.PI * 2);
+        gCtx.fillStyle = a.color;
+        gCtx.fill();
+        gCtx.restore();
+
+        // Label (bullet + 2 crisp lines)
+        gCtx.textAlign = a.align;
+        gCtx.fillStyle = a.color;
+        gCtx.font = "600 11.5px Inter, sans-serif";
+        const bulletText = `● ${a.l1}`;
+        const w1 = gCtx.measureText(bulletText).width;
+        const bx = a.align === "center" ? a.lx - w1 / 2 : a.lx;
+        gCtx.textAlign = "left";
+        gCtx.fillText("● ", bx, a.ly);
+        const dotW = gCtx.measureText("● ").width;
+        gCtx.fillStyle = "#f3f5f8";
+        gCtx.fillText(a.l1, bx + dotW, a.ly);
+
+        gCtx.textAlign = a.align;
+        gCtx.fillStyle = "#9aa2b1";
+        gCtx.font = "500 10.5px Inter, sans-serif";
+        gCtx.fillText(a.l2, a.lx, a.ly + 13);
+      });
+
+      // 3) Dark Sculpted Metallic Particle Core (solid black inner silhouette + fine ridge highlights)
+      gCtx.save();
+      const shadowGrad = gCtx.createRadialGradient(cx, cy, coreR * 0.25, cx, cy, coreR * 1.18);
+      shadowGrad.addColorStop(0, "#050607");
+      shadowGrad.addColorStop(0.75, "rgba(8, 9, 11, 0.95)");
+      shadowGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      gCtx.fillStyle = shadowGrad;
+      gCtx.beginPath();
+      gCtx.arc(cx, cy, coreR * 1.18, 0, Math.PI * 2);
+      gCtx.fill();
+      gCtx.restore();
+
+      const rotY = t * 0.36;
+      const rotX = 0.45 + Math.sin(t * 0.45) * 0.1;
+      const projected = [];
+
+      for (let i = 0; i < SPHERE_COUNT; i++) {
+        const p = spherePts[i];
+        const ridge = 1 + 0.14 * Math.sin(p.x * 4.8 + t * 1.3) * Math.cos(p.y * 4.2 - t * 0.9) + 0.06 * Math.sin(p.z * 6 + t);
+        const x = p.x * ridge;
+        const y = p.y * ridge;
+        const z = p.z * ridge;
+
+        const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+        const x1 = x * cosY - z * sinY;
+        const z1 = x * sinY + z * cosY;
+
+        const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+        const y2 = y * cosX - z1 * sinX;
+        const z2 = y * sinX + z1 * cosX;
+
+        const scale = 2.6 / (2.6 + z2);
+        projected.push({
+          sx: cx + x1 * coreR * scale,
+          sy: cy + y2 * coreR * scale,
+          z: z2,
+          ridge
+        });
+      }
+
+      projected.sort((a, b) => a.z - b.z);
+      for (let i = 0; i < projected.length; i++) {
+        const pt = projected[i];
+        if (pt.z < -0.55) continue; // hide deep back face for solid sculpted look
+        const rim = Math.max(0, Math.min(1, (pt.ridge - 0.92) * 3.8));
+        const depth = Math.max(0, Math.min(1, (pt.z + 0.55) / 1.7));
+        const lum = Math.round(28 + depth * 90 + rim * 95);
+        gCtx.fillStyle = `rgba(${lum}, ${lum + 6}, ${lum + 14}, ${0.35 + depth * 0.55})`;
+        gCtx.fillRect(pt.sx, pt.sy, 1.35, 1.35);
+      }
+
+      t += 0.02;
+    }
+
+    function loop() {
+      drawWave();
+      drawGraph();
+      requestAnimationFrame(loop);
+    }
+    loop();
+
+    // --- Code-based Photo & Video Renderer ---
+    async function renderCodeVideo(promptText = "7X") {
+      const c = document.createElement("canvas");
+      c.width = 540;
+      c.height = 540;
+      const ctx = c.getContext("2d");
+      const stream = c.captureStream(30);
+      const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+      const chunks = [];
+      recorder.ondataavailable = (e) => chunks.push(e.data);
+
+      const done = new Promise((res) => {
+        recorder.onstop = () => res(URL.createObjectURL(new Blob(chunks, { type: "video/webm" })));
+      });
+
+      recorder.start();
+      let frame = 0;
+      const interval = setInterval(() => {
+        ctx.fillStyle = "#0b0c0e";
+        ctx.fillRect(0, 0, c.width, c.height);
+        for (let i = 0; i < 64; i++) {
+          const a = (i / 64) * Math.PI * 2 + frame * 0.06;
+          const r = 130 + Math.sin(i * 0.4 + frame * 0.15) * 28;
+          ctx.fillStyle = i % 8 === 0 ? "#5cc8ff" : "#cbd5e1";
+          ctx.beginPath();
+          ctx.arc(270 + Math.cos(a) * r, 270 + Math.sin(a) * r, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = "#f3f5f8";
+        ctx.font = "700 32px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(promptText.slice(0, 24), 270, 280);
+        frame++;
+        if (frame > 65) {
+          clearInterval(interval);
+          recorder.stop();
+        }
+      }, 33);
+
+      const url = await done;
+      state.media.unshift({ type: "video", name: `intro_sci_fi_${Date.now().toString().slice(-4)}.webm`, url });
+      state.energy = Math.min(999, state.energy + 38);
+      document.getElementById("energyVal").textContent = `${state.energy} GHz`;
+      document.getElementById("orchBody").textContent = `Updated Agent_Media: Rendered canvas video sequence for "${promptText}". Open Drawer → Media to preview/download.`;
+      renderDrawer();
+    }
+
+    function renderCodePhoto(label = "7X CORE") {
+      const c = document.createElement("canvas");
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#0b0c0e";
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.strokeStyle = "#5cc8ff";
+      ctx.lineWidth = 2;
+      for (let r = 40; r <= 180; r += 35) {
+        ctx.beginPath();
+        ctx.arc(256, 256, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#f3f5f8";
+      ctx.font = "700 34px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(label.slice(0, 20), 256, 268);
+      state.media.unshift({ type: "image", name: `frame_${Date.now()}.png`, url: c.toDataURL("image/png") });
+      renderDrawer();
+    }
+
+    // --- ZIP Skill Uncompressor (JSZip) ---
+    const zipInput = document.getElementById("zipInput");
+    document.getElementById("zipBtn").onclick = () => zipInput.click();
+    zipInput.onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (file.name.endsWith(".zip")) {
+        const zip = await JSZip.loadAsync(file);
+        let count = 0;
+        for (const entry of Object.values(zip.files)) {
+          if (!entry.dir) {
+            state.skills.push({ name: entry.name, agent: "Agent_Code", source: "zip", enabled: true });
+            count++;
+          }
+        }
+        document.getElementById("orchBody").textContent = `Uncompressed ${file.name} locally (${count} files) and linked into 7X studio.`;
+      } else {
+        const text = await file.text();
+        state.skills.push({ name: file.name, agent: "Agent_Design", source: "file", enabled: true });
+        state.files[file.name] = text;
+      }
+      syncCounters();
+      await saveState("skills", state.skills);
+      renderDrawer();
+    };
+
+    // --- GitHub Scout ---
+    async function scoutGitHubSkills(query = "claude agent skills") {
+      activeNode = "Agent_Scout";
+      document.getElementById("orchStatus").textContent = "Status: Scouting GitHub Repositories...";
+      try {
+        const res = await fetch(`https://api.github.com/search/repositories?q=${encodeURIComponent(query)}&per_page=3`);
+        const data = await res.json();
+        (data.items || []).forEach((repo) => {
+          state.skills.push({ name: `gh:${repo.full_name}`, agent: "Agent_Scout", source: "github", enabled: true });
+        });
+        document.getElementById("orchBody").textContent = `Agent_Scout pulled ${(data.items || []).length} skill repositories from GitHub and self-organized the graph.`;
+      } catch {
+        document.getElementById("orchBody").textContent = "GitHub API rate-limited or offline; kept local autonomous skills active.";
+      }
+      syncCounters();
+      document.getElementById("orchStatus").textContent = "Status: Evolving Codebase (100% Autonomous)";
+      renderDrawer();
+    }
+
+    // --- Drawer UI ---
+    const drawer = document.getElementById("drawer");
+    const drawerContent = document.getElementById("drawerContent");
+    const openDrawer = (tab) => {
+      if (tab) state.activeTab = tab;
+      document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === state.activeTab));
+      drawer.classList.add("open");
+      renderDrawer();
+    };
+
+    function syncCounters() {
+      document.getElementById("skillCount").textContent = state.skills.length;
+      document.getElementById("fileCount").textContent = Object.keys(state.files).length;
+    }
+
+    function renderDrawer() {
+      const t = state.activeTab;
+      if (t === "media") {
+        drawerContent.innerHTML = state.media.length
+          ? state.media.map((m) => `
+              <div class="card-item">
+                <div><strong>${m.name}</strong></div>
+                ${m.type === "video"
+                  ? `<video src="${m.url}" controls style="width:100%;border-radius:10px;margin-top:8px;"></video>`
+                  : `<img src="${m.url}" style="width:100%;border-radius:10px;margin-top:8px;" />`}
+                <div class="row-actions">
+                  <a class="chip-btn" href="${m.url}" download="${m.name}" style="text-decoration:none;">Download</a>
+                </div>
+              </div>
+            `).join("")
+          : `<div class="card-item">No rendered media yet. Click <strong>Preview Video</strong> or ask in chat.</div>`;
+      } else if (t === "code") {
+        drawerContent.innerHTML = Object.entries(state.files).map(([name, code]) => `
+          <div class="card-item">
+            <strong>${name}</strong>
+            <pre style="margin-top:8px;">${code.replace(/</g, "&lt;")}</pre>
+          </div>
+        `).join("");
+      } else if (t === "preview") {
+        const html = state.files["preview.html"] || "";
+        drawerContent.innerHTML = `<iframe class="preview-frame" sandbox="allow-scripts" srcdoc="${html.replace(/"/g, "&quot;")}"></iframe>`;
+      } else {
+        drawerContent.innerHTML = state.skills.map((s) => `
+          <div class="card-item">
+            <strong>${s.name}</strong>
+            <div style="color:var(--muted);margin-top:4px;">Owner: ${s.agent} • Source: ${s.source}</div>
+          </div>
+        `).join("");
+      }
+    }
+
+    document.getElementById("openDrawerBtn").onclick = () => openDrawer();
+    document.getElementById("edgeDrawerBtn").onclick = () => openDrawer();
+    document.getElementById("closeDrawerBtn").onclick = () => drawer.classList.remove("open");
+    document.getElementById("toggleOrch").onclick = () => document.getElementById("orchCard").classList.toggle("collapsed");
+    document.getElementById("quickVideoBtn").onclick = () => { renderCodeVideo("7X STUDIO"); openDrawer("media"); };
+    document.getElementById("quickCodeBtn").onclick = () => openDrawer("code");
+    document.getElementById("quickSkillsBtn").onclick = () => openDrawer("skills");
+    document.getElementById("githubScoutBtn").onclick = () => scoutGitHubSkills("ai agent skills");
+
+    document.querySelectorAll(".tabs button").forEach((btn) => {
+      btn.onclick = () => openDrawer(btn.dataset.tab);
+    });
+
+    // Chat / Autonomous Evolution Command
+    document.getElementById("chatForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("cmdInput");
+      const cmd = input.value.trim();
+      if (!cmd) return;
+      input.value = "";
+
+      const lower = cmd.toLowerCase();
+      if (lower.includes("video")) {
+        await renderCodeVideo(cmd);
+        openDrawer("media");
+      } else if (lower.includes("photo") || lower.includes("foto") || lower.includes("logo")) {
+        renderCodePhoto(cmd);
+        openDrawer("media");
+      } else if (lower.includes("github") || lower.includes("skill")) {
+        await scoutGitHubSkills(cmd);
+      } else {
+        const patchName = `evo_${Date.now().toString().slice(-4)}.js`;
+        state.files[patchName] = `// Auto-evolved module for: ${cmd}\nexport const capability = ${JSON.stringify(cmd)};`;
+        activeNode = "Agent_Code";
+        document.getElementById("orchBody").textContent = `Self-evolved new module "${patchName}" for mission: "${cmd}".`;
+        syncCounters();
+        renderDrawer();
+      }
+    };
+
+    // Init saved skills
+    loadState("skills", state.skills).then((saved) => {
+      if (Array.isArray(saved) && saved.length) state.skills = saved;
+      syncCounters();
+    });
+  </script>
+</body>
+</html>
