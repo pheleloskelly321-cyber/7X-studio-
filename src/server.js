@@ -26,6 +26,11 @@ app.get("/health", (_req, res) => {
 app.use("/api/auth", authRouter);
 app.use("/api/projects", projectsRouter);
 
+app.use((err, _req, res, _next) => {
+  console.error("[7X ERROR]", err?.message || err);
+  res.status(err?.status || 500).json({ error: err?.message || "Erè entèn sèvè a." });
+});
+
 app.listen(env.port, () => {
   console.log(`[7X STUDIO] Kouri sou pò ${env.port}`);
   startKeepAlivePing({
